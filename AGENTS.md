@@ -33,7 +33,7 @@ PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
   by hand in `src/Presentation/Cli/Cli.php`.
 - An endpoint, a use case, a command, and a flow several share, is a class making its pipeline:
   the flow returned by `__invoke()`, its `@return` naming the errors it can give, its steps named
-  by class (`->pipe(SaveNote::class)`). The kernel has the container make every class named; a
+  by class (`->pipe(PutWhenNewer::class)`). The kernel has the container make every class named; a
   class's dependencies go in its own constructor, never passed along.
 - A console command is marked `#[Command('group:name', …)]`: from its input class (constructor
   parameters marked `#[Argument]` / `#[Option]`) to an `Outcome`, every error answered
