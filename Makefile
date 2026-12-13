@@ -1,31 +1,37 @@
-# The service's tasks. Needs personal-hub running beside it (../personal-hub, or PLATFORM_DIR).
+# search's tasks. `make test` and `make lint` run on their own; `make dev` puts this checkout's
+# build into personal-hub's running platform (../personal-hub, or PLATFORM_DIR).
 export HOST_UID := $(shell id -u)
 export HOST_GID := $(shell id -g)
 PLATFORM_DIR ?= ../personal-hub
-COMPOSE := docker compose --env-file .env.docker
-RUN := $(COMPOSE) run --rm --no-TTY
+IMAGE := tkotosz/personal-hub-search
+# This repository's release: personal-hub's compose.yaml pins tkotosz/personal-hub-search:<VERSION>
+# (a release: bump it, tag vVERSION, push; the image workflow publishes it).
+VERSION := 0.1.0
+PLATFORM := docker compose --project-directory $(PLATFORM_DIR) -f $(PLATFORM_DIR)/compose.yaml
+CONTAINERS := search-migrate search search-worker
+TEST := docker compose -f compose.test.yaml
 
-.PHONY: setup up down logs test lint check
+.PHONY: image dev dev-stop test lint check
 
-setup: ## Create .env.docker with the service's database and broker user (in the running platform)
-	PLATFORM_DIR=$(PLATFORM_DIR) bin/setup
+image: ## Build the release image locally, as the image workflow publishes it ($(IMAGE):$(VERSION))
+	docker build -q --target prod -t $(IMAGE):$(VERSION) .
 
-up: setup ## Build and start the service next to the platform, then compose the gateways' schemas
-	$(COMPOSE) up -d --build --wait search search-migrate search-worker
+dev: ## Run this checkout's build in personal-hub's running platform instead of the pinned image
+	docker build -q --target prod -t $(IMAGE):dev .
+	$(PLATFORM) -f $(CURDIR)/compose.platform-dev.yaml up -d --wait $(CONTAINERS)
 	$(MAKE) -C $(PLATFORM_DIR) compose-schema
 
-down: ## Stop the service (its data stays in the platform's database)
-	$(COMPOSE) down
+dev-stop: ## Back to the pinned image in personal-hub's platform
+	$(PLATFORM) up -d --wait $(CONTAINERS)
+	$(MAKE) -C $(PLATFORM_DIR) compose-schema
 
-logs:
-	$(COMPOSE) logs -f
-
-test: ## Behat and PHPUnit in a container (the tests that need the database use the service's own)
-	$(COMPOSE) build -q search-dev
-	$(RUN) -e TEST_DATABASE_URL='$(shell grep ^DATABASE_URL= .env.docker | cut -d= -f2-)' search-dev sh -c 'composer install -q --no-progress && vendor/bin/behat --strict && vendor/bin/phpunit'
+test: ## Behat and PHPUnit on their own (compose.test.yaml: a PostgreSQL and a Meilisearch; no platform needed)
+	$(TEST) build -q search-test
+	$(TEST) run --rm --no-TTY search-test sh -c 'composer install -q --no-progress && vendor/bin/behat --strict && vendor/bin/phpunit'; \
+	status=$$?; $(TEST) down -v >/dev/null 2>&1; exit $$status
 
 lint: ## PHPStan and PHPCS
-	$(COMPOSE) build -q search-dev
-	$(RUN) search-dev sh -c 'composer install -q --no-progress && vendor/bin/phpstan analyse --no-progress --memory-limit=512M && vendor/bin/phpcs'
+	$(TEST) build -q search-test
+	$(TEST) run --rm --no-TTY --no-deps search-test sh -c 'composer install -q --no-progress && vendor/bin/phpstan analyse --no-progress --memory-limit=512M && vendor/bin/phpcs'
 
 check: test lint

@@ -5,6 +5,12 @@ declare(strict_types=1);
 namespace App\Presentation\Cli\Worker;
 
 use AMQPChannel;
+use App\Application\PurgeTombstones\Data\Purged;
+use App\Application\PurgeTombstones\Data\PurgeRequest;
+use App\Application\PurgeTombstones\PurgeTombstones;
+use App\Application\ReindexWhenEmpty\Data\Checked;
+use App\Application\ReindexWhenEmpty\Data\EmptyCheck;
+use App\Application\ReindexWhenEmpty\ReindexWhenEmpty;
 use App\Presentation\Events\HandleEvent;
 use App\Presentation\Events\Subscriptions;
 use Generator;
@@ -19,13 +25,15 @@ use Turnout\Console\Tone;
 use Turnout\Pipeline\Ask;
 use Turnout\Pipeline\Effects;
 use Turnout\Pipeline\Stop;
+use Turnout\Pipelines;
 
 /**
  * The worker's rounds, until asked to stop: the outbox sent to the broker, then the events
  * waiting on the service's queue handled. A round that fails is logged and the next one tries
  * again (a broker restarting, a database busy). After each round it reports, so a stop (Ctrl+C,
- * SIGTERM from `docker stop`) ends it between rounds. Scheduled jobs (a daily purge of
- * soft-deleted data, `PersonalHub\Sdk\Purge\PurgeRunner`) go here too, when the service has them.
+ * SIGTERM from `docker stop`) ends it between rounds. Its scheduled jobs: on start (and until it
+ * worked), every service asked to send its documents when the index is empty; once a day, old
+ * tombstones forgotten.
  */
 final readonly class Work
 {
@@ -33,6 +41,7 @@ final readonly class Work
         private PDO $pdo,
         private AMQPChannel $channel,
         private HandleEvent $handle,
+        private Pipelines $pipelines,
         private LoggerInterface $logger,
     ) {
     }
@@ -43,7 +52,14 @@ final readonly class Work
     {
         $relay = new OutboxRelay($this->pdo, new AmqpPublisher($this->channel));
         $consumer = new AmqpConsumer($this->channel, Subscriptions::QUEUE, Subscriptions::PATTERNS);
+        $checked = false;
+        $purgedOn = null;
         for ($round = 1;; ++$round) {
+            $checked = $checked || $this->checkEmpty();
+            $today = gmdate('Y-m-d');
+            if ($purgedOn !== $today && $this->purge()) {
+                $purgedOn = $today;
+            }
             [$sent, $handled] = $this->round($relay, $consumer);
             if ($input->once || (yield from Ask::for(new Round($round, $sent, $handled))) instanceof Stop) {
                 return Outcome::text()->with(Tone::Note, "Stopped after $round rounds");
@@ -52,6 +68,44 @@ final readonly class Work
                 sleep($input->pause);
             }
         }
+    }
+
+    /** Whether the empty-index check ran (a failure is logged, and tried again next round). */
+    private function checkEmpty(): bool
+    {
+        $checked = $this->pipelines->run(ReindexWhenEmpty::class, new EmptyCheck());
+        if (!$checked instanceof Checked) {
+            $this->logger->error(
+                'The empty-index check failed: {message}',
+                ['message' => $checked->exception->getMessage()],
+            );
+
+            return false;
+        }
+        if ($checked->reindex !== null) {
+            $this->logger->info('The index is empty: every service asked to send its documents', [
+                'reindexId' => $checked->reindex->id,
+            ]);
+        }
+
+        return true;
+    }
+
+    /** Whether today's purge ran (a failure is logged, and tried again next round). */
+    private function purge(): bool
+    {
+        $purged = $this->pipelines->run(PurgeTombstones::class, new PurgeRequest());
+        if (!$purged instanceof Purged) {
+            $this->logger->error(
+                'The tombstone purge failed: {message}',
+                ['message' => $purged->exception->getMessage()],
+            );
+
+            return false;
+        }
+        $this->logger->info('Tombstones purged', ['count' => $purged->count]);
+
+        return true;
     }
 
     /** @return array{int, int} how many events it sent, and handled */

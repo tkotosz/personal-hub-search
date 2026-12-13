@@ -3,21 +3,6 @@ extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@
 "Point in time, UTC, ISO 8601 with milliseconds."
 scalar DateTime
 
-"A note: the example of a service made from the search (replace it with the service's own data)."
-type SearchNote {
-  id: ID!
-  text: String!
-  createdAt: DateTime!
-  "When the service's own event consumer handled the note's search.note.created event; null until then."
-  acknowledgedAt: DateTime
-}
-
-type SearchNoteConnection {
-  nodes: [SearchNote!]!
-  pageInfo: PageInfo!
-  totalCount: Int!
-}
-
 type PageInfo @shareable {
   hasNextPage: Boolean!
   endCursor: String
@@ -29,22 +14,86 @@ type UserError @shareable {
   message: String!
 }
 
-type SearchNotePayload {
-  note: SearchNote
+enum SearchOrder {
+  "Best match first."
+  RELEVANCE
+  "Newest date first."
+  DATE
+}
+
+type SearchHitConnection {
+  nodes: [SearchHit!]!
+  pageInfo: PageInfo!
+  "May be an estimate past 1000."
+  totalCount: Int!
+}
+
+"A thing found: (service, type, documentId) names it, link opens it in the admin app."
+type SearchHit {
+  service: String!
+  type: String!
+  documentId: String!
+  title: String!
+  "The title in parts, the matching ones marked."
+  titleParts: [TextPart!]!
+  "A short piece of the text around the matches, in parts; empty when only the title matched."
+  snippet: [TextPart!]!
+  link: String!
+  date: DateTime
+}
+
+"A piece of text; match is true for the words that matched the query."
+type TextPart {
+  text: String!
+  match: Boolean!
+}
+
+type SearchStatus {
+  documentCount: Int!
+  services: [SearchServiceStatus!]!
+  "The last reindex asked for, if any."
+  lastReindex: SearchReindex
+}
+
+type SearchServiceStatus {
+  service: String!
+  documentCount: Int!
+  lastUpdatedAt: DateTime
+}
+
+type SearchReindex {
+  reindexId: ID!
+  requestedAt: DateTime!
+  "The services asked; null: every service."
+  services: [String!]
+  "Services that have answered with searchReindex.completed."
+  completed: [String!]!
+}
+
+type ReindexSearchPayload {
+  reindex: SearchReindex
   userErrors: [UserError!]!
 }
 
-input CreateSearchNoteInput {
-  "1 to 500 characters, not only spaces."
-  text: String!
-}
-
 type Query {
-  "Newest first."
-  searchNotes(first: Int = 20, after: String): SearchNoteConnection!
+  "Things matching the words, best first; typos and word beginnings match. Blank words find nothing."
+  search(
+    query: String!
+    "Only these services' documents."
+    services: [String!]
+    "Only these types (of any service)."
+    types: [String!]
+    "RELEVANCE (default) or DATE (newest first)."
+    order: SearchOrder = RELEVANCE
+    "At most 50."
+    first: Int = 20
+    after: String
+  ): SearchHitConnection!
+  "What is in the index, by service, and the last reindex."
+  searchStatus: SearchStatus!
 }
 
 type Mutation {
-  "Writes a note and announces it (search.note.created)."
-  createSearchNote(input: CreateSearchNoteInput!): SearchNotePayload!
+  "Asks every service (or the listed ones) to send its documents again."
+  reindexSearch(services: [String!]): ReindexSearchPayload!
 }

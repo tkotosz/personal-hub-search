@@ -2,11 +2,15 @@
 
 declare(strict_types=1);
 
-use App\Application\ListNotes\ReadModel\ListedNotes;
-use App\Domain\Notes;
+use App\Application\Search\ReadModel\Finder;
+use App\Application\ShowStatus\ReadModel\StatusView;
+use App\Domain\Index;
+use App\Domain\Registry;
+use App\Domain\Reindexes;
 use App\Infrastructure\Events\CorrelationIdExtension;
+use App\Infrastructure\Meilisearch\MeilisearchIndex;
 use App\Infrastructure\Postgres\Connection;
-use App\Infrastructure\Postgres\PostgresNotes;
+use App\Infrastructure\Postgres\PostgresRegistry;
 use App\Presentation\Cli\Cli;
 use App\Presentation\Http\Api;
 use App\Presentation\Http\Middleware;
@@ -18,6 +22,7 @@ use PersonalHub\Sdk\Correlation\CorrelationId;
 use PersonalHub\Sdk\Logging\LogContext;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpClient\HttpClient;
 use Tkotosz\CloudEventsOutbox\Amqp\AmqpUrl;
 use Tkotosz\CloudEventsOutbox\EventRecorder;
 use Tkotosz\CloudEventsOutbox\Pdo\Deduplication;
@@ -31,12 +36,13 @@ use Turnout\Environment;
 use Turnout\Http\Middlewares;
 
 // What autowiring can't handle: every other class is created from its constructor. The settings
-// come from environment variables (personal-hub's bin/add-service writes DATABASE_URL and
-// MESSAGE_BROKER_URL into .env.docker; compose.yaml passes them on).
+// come from environment variables (personal-hub's bin/platform-services writes DATABASE_URL,
+// MESSAGE_BROKER_URL and SEARCH_ENGINE_KEY into var/platform-services/search.env; personal-hub's
+// compose.yaml passes them on).
 
 // a setting the service cannot run without
 $required = static fn (Container $c, string $name): string => $c->get(Environment::class)->variable($name)
-    ?? throw new LogicException("$name is not set (personal-hub's bin/add-service writes it; make setup)");
+    ?? throw new LogicException("$name is not set (personal-hub's bin/platform-services writes it)");
 
 return [
     // the service over HTTP, the middleware every request goes through first, its console commands
@@ -50,10 +56,20 @@ return [
         $required($c, 'MESSAGE_BROKER_URL'),
     ),
 
-    // the example's notes, kept and read in PostgreSQL
-    Notes::class => PostgresNotes::class,
-    ListedNotes::class => PostgresNotes::class,
+    // what the service remembers of documents and reindexes, in PostgreSQL
+    Registry::class => PostgresRegistry::class,
+    Reindexes::class => PostgresRegistry::class,
+    StatusView::class => PostgresRegistry::class,
     ClockInterface::class => SystemClock::class,
+
+    // the documents themselves, in the search engine (Meilisearch, the search-engine container)
+    MeilisearchIndex::class => static fn (Container $c): MeilisearchIndex => new MeilisearchIndex(
+        HttpClient::create(),
+        $c->get(Environment::class)->variable('SEARCH_ENGINE_URL') ?? 'http://search-engine:7700',
+        $required($c, 'SEARCH_ENGINE_KEY'),
+    ),
+    Index::class => MeilisearchIndex::class,
+    Finder::class => MeilisearchIndex::class,
 
     // events: recorded in the outbox table in the change's transaction, with the trace and the
     // request's correlation id; handled once per event (Deduplication)

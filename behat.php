@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
-use App\Tests\Application\AcknowledgeNoteContext;
-use App\Tests\Application\NotesContext;
-use App\Tests\Application\WriteNoteContext;
+use App\Tests\Application\ApplyDeletionContext;
+use App\Tests\Application\ApplyUpdateContext;
+use App\Tests\Application\CompleteReindexContext;
+use App\Tests\Application\DocumentsContext;
+use App\Tests\Application\PurgeTombstonesContext;
+use App\Tests\Application\ReindexWhenEmptyContext;
+use App\Tests\Application\RequestReindexContext;
+use App\Tests\Application\SearchContext;
 use App\Tests\TestContainer;
 use Behat\Config\Config;
 use Behat\Config\Profile;
@@ -21,9 +26,14 @@ return new Config()->withProfile(
             'services' => TestContainer::class . '::create',
             'autowire' => true,
         ])->withContexts(
-            NotesContext::class,
-            WriteNoteContext::class,
-            AcknowledgeNoteContext::class,
+            DocumentsContext::class,
+            ApplyUpdateContext::class,
+            ApplyDeletionContext::class,
+            CompleteReindexContext::class,
+            RequestReindexContext::class,
+            ReindexWhenEmptyContext::class,
+            PurgeTombstonesContext::class,
+            SearchContext::class,
         ),
     ),
 );

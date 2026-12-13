@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
-use App\Application\ListNotes\ReadModel\ListedNotes;
-use App\Application\ListNotes\ReadModel\NotePage;
 use DateTimeImmutable;
 use DateTimeZone;
+use Exception;
 use InvalidArgumentException;
 use PDO;
 use PDOException;
@@ -18,6 +17,7 @@ use Psr\Clock\ClockInterface;
 use RuntimeException;
 use Throwable;
 use Turnout\Pipeline\DomainError;
+use UnitEnum;
 
 /**
  * The layers keep to themselves, checked by PHPStan (phpat; registered in phpstan.dist.neon).
@@ -39,7 +39,10 @@ final class Layers
                 Selector::inNamespace('Tkotosz\NoThrow'),
                 Selector::classname(RuntimeException::class),
                 Selector::classname(DateTimeImmutable::class),
-                // a value that can't be made (InvalidText) is a domain error, as the pipeline knows them
+                // a document's date, read from the event's ISO 8601 text and kept in UTC
+                Selector::classname(DateTimeZone::class),
+                Selector::classname(Exception::class),
+                // a value that can't be made (InvalidDocument) is a domain error, as the pipeline knows them
                 Selector::classname(DomainError::class),
             )
             ->because('the domain is what the other layers build on');
@@ -60,6 +63,8 @@ final class Layers
                 Selector::classname(DateTimeImmutable::class),
                 // the time, from the clock the container gives
                 Selector::classname(ClockInterface::class),
+                // what every enum is (a read model's choice, Order)
+                Selector::classname(UnitEnum::class),
             )
             ->because('a use case takes a command and gives a domain result; it knows no way in, no adapter');
     }
@@ -73,9 +78,12 @@ final class Layers
             ->classes(
                 Selector::inNamespace('App\Domain'),
                 Selector::inNamespace('App\Infrastructure'),
-                // the read models they implement, each listed
-                Selector::classname(ListedNotes::class),
-                Selector::classname(NotePage::class),
+                // the read models they implement, with what they give
+                Selector::inNamespace('App\Application\Search\ReadModel'),
+                Selector::inNamespace('App\Application\ShowStatus\ReadModel'),
+                // the search engine's HTTP API (Meilisearch)
+                Selector::inNamespace('Symfony\Contracts\HttpClient'),
+                Selector::classname(Exception::class),
                 // the database, the events it records with a change, the request's correlation id
                 Selector::classname(PDO::class),
                 Selector::classname(PDOException::class),

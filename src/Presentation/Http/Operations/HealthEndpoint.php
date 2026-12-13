@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Http\Operations;
 
+use App\Domain\Index;
 use PDO;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -16,13 +17,13 @@ use Turnout\Pipeline\NotAccepted;
 use Turnout\Pipeline\Pipeline;
 
 /**
- * GET /health (personal-hub contract): 200 `{"status": "ok", "checks": {"database": "ok"}}`, or 503
- * with `failing` and the check that failed. The container's health check and the platform's
- * contract check read it.
+ * GET /health (personal-hub contract): 200 `{"status": "ok", "checks": {"database": "ok", "engine":
+ * "ok"}}`, or 503 with `failing` and the check that failed. The container's health check and the
+ * platform's contract check read it.
  */
 final readonly class HealthEndpoint
 {
-    public function __construct(private PDO $pdo, private Respond $respond)
+    public function __construct(private PDO $pdo, private Index $index, private Respond $respond)
     {
     }
 
@@ -42,11 +43,12 @@ final readonly class HealthEndpoint
         } catch (Throwable) {
             $database = 'down';
         }
-        $ok = $database === 'ok';
+        $engine = $this->index->isUp() ? 'ok' : 'down';
+        $ok = $database === 'ok' && $engine === 'ok';
 
         return $this->respond->json($ok ? 200 : 503, [
             'status' => $ok ? 'ok' : 'failing',
-            'checks' => ['database' => $database],
+            'checks' => ['database' => $database, 'engine' => $engine],
         ]);
     }
 }

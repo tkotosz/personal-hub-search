@@ -1,19 +1,19 @@
 # The service's tools for Claude (personal-hub contract/mcp-tools.md): one named operation per
 # tool; inputs come from the variables, descriptions from the directive and the schema.
 
-query SearchListNotes($first: Int = 20, $after: String)
-@mcpTool(name: "search_list_notes", description: "Lists the example's notes, newest first. Page with `after` = the previous page's endCursor.") {
-  searchNotes(first: $first, after: $after) {
-    nodes { id text createdAt acknowledgedAt }
+query SearchFind($query: String!, $services: [String!], $types: [String!], $first: Int = 20, $after: String)
+@mcpTool(name: "search_find", description: "Finds the owner's things across every service (activities, videos, files, ...) by words; typos and word beginnings match. Returns titles, snippets (parts with match=true are the matching words) and admin links: show them to the owner as {ADMIN_URL}<link>. Filter with `services` (e.g. activities) or `types` (e.g. activity); page with `after` = the previous page's endCursor.") {
+  search(query: $query, services: $services, types: $types, first: $first, after: $after) {
+    nodes {
+      service
+      type
+      documentId
+      title
+      snippet { text match }
+      link
+      date
+    }
     pageInfo { hasNextPage endCursor }
     totalCount
-  }
-}
-
-mutation SearchCreateNote($text: String!)
-@mcpTool(name: "search_create_note", description: "Writes a note (1 to 500 characters). userErrors explains a refused text.") {
-  createSearchNote(input: { text: $text }) {
-    note { id text createdAt }
-    userErrors { path code message }
   }
 }
