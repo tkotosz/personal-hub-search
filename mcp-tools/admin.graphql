@@ -1,0 +1,19 @@
+# The service's tools for Claude (personal-hub contract/mcp-tools.md): one named operation per
+# tool; inputs come from the variables, descriptions from the directive and the schema.
+
+query SearchListNotes($first: Int = 20, $after: String)
+@mcpTool(name: "search_list_notes", description: "Lists the example's notes, newest first. Page with `after` = the previous page's endCursor.") {
+  searchNotes(first: $first, after: $after) {
+    nodes { id text createdAt acknowledgedAt }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+
+mutation SearchCreateNote($text: String!)
+@mcpTool(name: "search_create_note", description: "Writes a note (1 to 500 characters). userErrors explains a refused text.") {
+  createSearchNote(input: { text: $text }) {
+    note { id text createdAt }
+    userErrors { path code message }
+  }
+}
