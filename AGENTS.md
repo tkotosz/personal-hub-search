@@ -1,9 +1,13 @@
-# A personal-hub service built with Turnout
+# search: personal-hub's search platform service, built with Turnout
 
 See `README.md` for how it is laid out, run and checked. It meets personal-hub's service contract
-(`../personal-hub/docs/architecture.md`, section 7, and `contract/`); `make contract-verify` in
-personal-hub checks it. Everything runs in containers (`make up`, `make test`, `make lint`): the
-image has the PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
+(`../personal-hub/docs/architecture.md`, section 7, and `contract/`, `contract/search.md` above
+all); `make contract-verify` in personal-hub checks it. Tests and lint run in containers on their
+own (`make test` starts a PostgreSQL and a Meilisearch, `compose.test.yaml`); the image has the
+PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
+
+- The engine (Meilisearch) is known only to `src/Infrastructure/Meilisearch/`: no event, field or
+  GraphQL type depends on it (the contract is engine-neutral).
 
 - Hub conventions as plain code: `src/Presentation/Http/GraphQL/` (the subgraph, resolvers
   running use cases; expected problems as `userErrors`, a `BrokenPipe` as a GraphQL error),
@@ -11,9 +15,9 @@ image has the PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
   (the queue's bindings and the handler: one use case per event type, deduplicated by event id),
   `src/Presentation/Cli/` (`db:migrate`, `worker:run`), `config/services.php` (database, broker,
   outbox, logger). A change that records an event records it through `EventRecorder` inside the
-  change's own transaction (`PostgresNotes::add()`).
-- The labels in `compose.yaml` describe the service to the platform (personal-hub
-  `contract/labels.md`): keep `personal-hub.events.publishes` / `.consumes` in step with what the
+  change's own transaction (`PostgresRegistry::request()`).
+- The labels on the service in personal-hub's `compose.yaml` describe it to the platform
+  (`contract/labels.md`): keep `personal-hub.events.publishes` / `.consumes` in step with what the
   code records and with `Subscriptions`.
 
 - Layers: `src/Domain/` (the model, the interfaces of what it needs), `src/Application/<UseCase>/`
@@ -36,7 +40,7 @@ image has the PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
   (`SomethingBroke` last).
 - Steps are small classes with typed `__invoke()`. A domain error is a value returned, never an
   exception thrown.
-- A value with a rule is a value object (`NoteText`: a private constructor, `from()` giving the
+- A value with a rule is a value object (`DocumentKey`: a private constructor, `from()` giving the
   value or a domain error, `asString()`, `equals()`); what holds one holds a valid one. Every
   dependency is required: no optional constructor argument with a default object.
 - PHP's functions that fail by returning `false` are called as their `Safe\` versions
