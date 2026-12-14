@@ -40,14 +40,6 @@ make image     # the release image, tkotosz/personal-hub-search:<VERSION>, built
 make dev       # this checkout's build in personal-hub's running platform; make dev-stop goes back
 ```
 
-## Dependencies not released yet
-
-`tkotosz/cloudevents-outbox` comes from its `turnout` branch through a Composer VCS repository
-(`composer.json`, `repositories`) until it is released: the PDO outbox, relay and deduplication,
-the AMQP publisher and consumer. Composer runs on the host (it needs git):
-`composer update --ignore-platform-req=ext-amqp --ignore-platform-req=ext-opentelemetry
---ignore-platform-req=ext-pdo_pgsql`.
-
 ## Layout and tests
 
 As the Turnout skeleton (see `AGENTS.md`): `src/Domain/` (`SearchDocument`, `DocumentKey`, the
