@@ -52,6 +52,7 @@ final readonly class Work
     {
         $relay = new OutboxRelay($this->pdo, new AmqpPublisher($this->channel));
         $consumer = new AmqpConsumer($this->channel, Subscriptions::QUEUE, Subscriptions::PATTERNS);
+        $failed = new FailedRounds();
         $checked = false;
         $purgedOn = null;
         for ($round = 1;; ++$round) {
@@ -60,7 +61,21 @@ final readonly class Work
             if ($purgedOn !== $today && $this->purge()) {
                 $purgedOn = $today;
             }
-            [$sent, $handled] = $this->round($relay, $consumer);
+            $result = $this->round($relay, $consumer);
+            if ($result === null && $failed->oneMore()) {
+                $this->logger->error('Worker rounds failed in a row: stopping, to start again with new connections', [
+                    'rounds' => $failed->inARow(),
+                ]);
+
+                return Outcome::failure(
+                    "{$failed->inARow()} rounds failed in a row: stopping, so the container starts again with new"
+                    . ' connections',
+                );
+            }
+            if ($result !== null) {
+                $failed->none();
+            }
+            [$sent, $handled] = $result ?? [0, 0];
             if ($input->once || (yield from Ask::for(new Round($round, $sent, $handled))) instanceof Stop) {
                 return Outcome::text()->with(Tone::Note, "Stopped after $round rounds");
             }
@@ -108,8 +123,8 @@ final readonly class Work
         return true;
     }
 
-    /** @return array{int, int} how many events it sent, and handled */
-    private function round(OutboxRelay $relay, AmqpConsumer $consumer): array
+    /** @return array{int, int}|null how many events it sent, and handled; null when the round failed */
+    private function round(OutboxRelay $relay, AmqpConsumer $consumer): ?array
     {
         $sent = 0;
         $handled = 0;
@@ -122,6 +137,8 @@ final readonly class Work
                 'A worker round failed: {message}',
                 ['message' => $exception->getMessage(), 'exception' => $exception],
             );
+
+            return null;
         }
         if ($sent > 0 || $handled > 0) {
             $this->logger->info('Worker round', ['sent' => $sent, 'handled' => $handled]);
