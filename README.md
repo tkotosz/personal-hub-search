@@ -19,8 +19,11 @@ Built with the [Turnout](https://turnout.readthedocs.io/) framework. Its contrac
   adapter, `src/Infrastructure/Meilisearch/MeilisearchIndex.php`. Nothing outside it knows the
   engine: replacing it replaces that adapter.
 - `GET /health` (database and engine), `GET /metrics` (`search_outbox_pending`,
-  `search_documents_total`, `search_tombstones_total`), JSON logs, OpenTelemetry traces, migrations
-  in `search-migrate` (which also sets up the index), as every Turnout hub service.
+  `search_documents_total`, `search_tombstones_total`), JSON logs (`runId` beside `traceId` on the
+  line of a step that threw), OpenTelemetry traces with a span for every Turnout run and stage
+  (`tkotosz/turnout-opentelemetry`), migrations in `search-migrate` (which also sets up the
+  index), as every Turnout hub service.
+- **Failed runs** kept to replay: see below.
 
 What it keeps in PostgreSQL is what ordering and reindexing need (`migrations/001-search.sql`):
 per document the event time last applied, when, and whether it is deleted; the reindexes and the
@@ -40,6 +43,29 @@ make image     # the release image, tkotosz/personal-hub-search:<VERSION>, built
 make dev       # this checkout's build in personal-hub's running platform; make dev-stop goes back
 ```
 
+## Failed runs
+
+A run where a step threw (a request, a command, a use case run from a resolver, the event handler
+or a scheduled job) is kept as a file in `var/traces/`, on the volume `search-traces`
+(personal-hub's `compose.yaml`, on all three containers; it lasts across deploys). Only the failed
+runs, without values (requests and data may be personal): what ran, on which rail, how long, and
+what threw where. At most 200 a pipeline, the oldest removed first. The tests keep none.
+
+The log line of a step that threw names its run (`runId` beside `traceId`); so does its span in
+the monitoring (`turnout.run_id`). The run's file is `var/traces/<pipeline>/<runId>.json`, its
+pipeline's document in `var/traces/_pipelines/`.
+
+To replay one, copy the pipeline's folder and `_pipelines/` from the server (personal-hub's
+`bin/run-fetch search <run id>` copies them into its `var/runs/search/`), then, here, on the host:
+
+```sh
+vendor/bin/turnout view --traces ../personal-hub/var/runs/search   # on boards, in the browser
+vendor/bin/turnout run <run id> --traces ../personal-hub/var/runs/search   # as text
+```
+
+Locally the runs stay in the local platform's volume: in personal-hub, `docker compose exec search
+vendor/bin/turnout runs --failed`.
+
 ## Layout and tests
 
 As the Turnout skeleton (see `AGENTS.md`): `src/Domain/` (`SearchDocument`, `DocumentKey`, the
@@ -49,4 +75,4 @@ the read-only `Search` and `ShowStatus`), `src/Infrastructure/` (PostgreSQL, Mei
 memory), and the ways in: `src/Presentation/Http/`, `src/Presentation/Cli/` (`db:migrate`,
 `worker:run`) and `src/Presentation/Events/`. The five kinds of tests: `features/` (Behat),
 `tests/Unit/`, `tests/Ports/`, `tests/Contract/` (in memory and PostgreSQL; in memory and
-Meilisearch), `tests/EndToEnd/`.
+Meilisearch), `tests/EndToEnd/`; the layers and the conventions in `tests/Architecture/`.
