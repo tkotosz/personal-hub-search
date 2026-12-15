@@ -137,4 +137,5 @@ list.
 - The container builds a use case's steps when `Pipelines::run()` resolves it, before its run
   starts: a dependency that can't be built (the database not there when `PDO` is made) throws from
   `Pipelines::run()`, and no run of the use case is kept. Over HTTP the request's run is kept (the
-  GraphQL stage broke); in the worker the round fails and is logged.
+  GraphQL stage broke); in the worker an event's round fails and is logged, while a scheduled
+  job's throw ends the worker's run (kept as a failed run; Docker starts the container again).
