@@ -13,7 +13,9 @@ use App\Application\ReindexWhenEmpty\Data\EmptyCheck;
 use App\Application\ReindexWhenEmpty\ReindexWhenEmpty;
 use App\Presentation\Events\HandleEvent;
 use App\Presentation\Events\Subscriptions;
+use Closure;
 use Generator;
+use OpenTelemetry\Context\Context;
 use PDO;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -56,12 +58,12 @@ final readonly class Work
         $checked = false;
         $purgedOn = null;
         for ($round = 1;; ++$round) {
-            $checked = $checked || $this->checkEmpty();
+            $checked = $checked || $this->onRootContext($this->checkEmpty(...));
             $today = gmdate('Y-m-d');
-            if ($purgedOn !== $today && $this->purge()) {
+            if ($purgedOn !== $today && $this->onRootContext($this->purge(...))) {
                 $purgedOn = $today;
             }
-            $result = $this->round($relay, $consumer);
+            $result = $this->onRootContext(fn (): ?array => $this->round($relay, $consumer));
             if ($result === null && $failed->oneMore()) {
                 $this->logger->error('Worker rounds failed in a row: stopping, to start again with new connections', [
                     'rounds' => $failed->inARow(),
@@ -82,6 +84,26 @@ final readonly class Work
             if ($sent === 0 && $handled === 0) {
                 sleep($input->pause);
             }
+        }
+    }
+
+    /**
+     * Work on the root context (a round, a scheduled job): its spans (the outbox's queries, an
+     * event's consumer span, a job's run) start traces of their own, and its log lines name no
+     * trace. The worker's run has a span too (the container's Observer), open as long as the
+     * worker runs: work inside it would make the worker's whole life one trace.
+     *
+     * @template T
+     * @param Closure(): T $work
+     * @return T
+     */
+    private function onRootContext(Closure $work): mixed
+    {
+        $scope = Context::getRoot()->activate();
+        try {
+            return $work();
+        } finally {
+            $scope->detach();
         }
     }
 
