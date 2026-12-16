@@ -3,12 +3,6 @@
     "description": "A personal-hub service built with Turnout: the template new services are made from",
     "type": "project",
     "license": "MIT",
-    "repositories": [
-        {
-            "type": "vcs",
-            "url": "https://github.com/tkotosz/turnout-opentelemetry"
-        }
-    ],
     "require": {
         "php": ">=8.4",
         "ext-amqp": "*",
