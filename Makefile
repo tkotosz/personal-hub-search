@@ -6,7 +6,7 @@ PLATFORM_DIR ?= ../personal-hub
 IMAGE := tkotosz/personal-hub-search
 # This repository's release: personal-hub's compose.yaml pins tkotosz/personal-hub-search:<VERSION>
 # (a release: bump it, tag vVERSION, push; the image workflow publishes it).
-VERSION := 0.2.1
+VERSION := 0.2.2
 PLATFORM := docker compose --project-directory $(PLATFORM_DIR) -f $(PLATFORM_DIR)/compose.yaml
 CONTAINERS := search-migrate search search-worker
 TEST := docker compose -f compose.test.yaml
