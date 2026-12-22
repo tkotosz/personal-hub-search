@@ -29,25 +29,38 @@ What it keeps in PostgreSQL is what ordering and reindexing need (`migrations/00
 per document the event time last applied, when, and whether it is deleted; the reindexes and the
 services' answers; the outbox.
 
-## Running it
-
-A platform service: personal-hub's core `compose.yaml` runs it from the pinned image
-`tkotosz/personal-hub-search:<version>` with `search-engine`, its settings
-(`DATABASE_URL`, `MESSAGE_BROKER_URL`, `SEARCH_ENGINE_KEY`) from personal-hub's
-`bin/platform-services`.
+## Checking it
 
 ```sh
 make test      # Behat and PHPUnit on their own: a PostgreSQL and a Meilisearch of their own (compose.test.yaml)
 make lint      # PHPStan (level max, the layers) and PHPCS
-make image     # the release image, tkotosz/personal-hub-search:<VERSION>, built locally
-make dev       # this checkout's build in personal-hub's running platform; make dev-stop goes back
 ```
+
+## The image
+
+`tkotosz/personal-hub-search:X.Y.Z`, published by the release `vX.Y.Z`. HTTP on port 8080: `/graphql/admin`, `/mcp-tools/admin.graphql`, `/health`, `/metrics`.
+
+| Setting | What it is |
+|---|---|
+| `DATABASE_URL` | PostgreSQL, `postgresql://user:password@host:5432/database` |
+| `MESSAGE_BROKER_URL` | RabbitMQ with the events exchange, `amqp://user:password@host:5672/%2f` |
+| `SEARCH_ENGINE_URL` | The Meilisearch it keeps the documents in, default `http://search-engine:7700` |
+| `SEARCH_ENGINE_KEY` | That Meilisearch's key |
+| `OTEL_*` | OpenTelemetry's own settings; off without `OTEL_PHP_AUTOLOAD_ENABLED=true` |
+
+| Command | When |
+|---|---|
+| (the image's own) | The HTTP server |
+| `vendor/bin/turnout db:migrate` | Once before each new version starts |
+| `vendor/bin/turnout worker:run` | Always running: takes the documents, sends the events, runs the scheduled jobs |
+
+It writes to `/tmp` and to `/app/var/traces` ("Failed runs"), the volume `search-traces` on the hub.
 
 ## Failed runs
 
 A run where a step threw (a request, a command, a use case run from a resolver, the event handler
 or a scheduled job) is kept as a file in `var/traces/`, on the volume `search-traces`
-(personal-hub's `compose.yaml`, on all three containers; it lasts across deploys). Only the failed
+(personal-hub's `services/search.yaml`, on all three containers; it lasts across deploys). Only the failed
 runs, without values (requests and data may be personal): what ran, on which rail, how long, and
 what threw where. At most 200 a pipeline, the oldest removed first. The tests keep none.
 

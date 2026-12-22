@@ -1,10 +1,19 @@
 # search: personal-hub's search platform service, built with Turnout
 
 See `README.md` for how it is laid out, run and checked. It meets personal-hub's service contract
-(`../personal-hub/docs/architecture.md`, section 7, and `contract/`, `contract/search.md` above
+(its `docs/architecture.md`, section 7, and `contract/`, `contract/search.md` above
 all); `make contract-verify` in personal-hub checks it. Tests and lint run in containers on their
 own (`make test` starts a PostgreSQL and a Meilisearch, `compose.test.yaml`); the image has the
 PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
+
+**This repository builds a Docker image and knows nothing of where or how it runs.** What the image accepts is
+in the README ("The image"): keep it in step with the code. Which version runs, with which settings,
+containers, labels and volumes, is decided in personal-hub (`services/search.yaml`), and so is running this
+checkout on the local hub (there: `make dev service=search`).
+
+**A release** is a GitHub release `vX.Y.Z` on `main` (`gh release create v1.2.3 --generate-notes`): it runs the
+checks and publishes `tkotosz/personal-hub-search:X.Y.Z`, once; the tag is the only version. Its notes say
+when a release needs a new setting, container or event label, which then changes in personal-hub with the version.
 
 - The engine (Meilisearch) is known only to `src/Infrastructure/Meilisearch/`: no event, field or
   GraphQL type depends on it (the contract is engine-neutral).
@@ -17,14 +26,14 @@ PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
   outbox, logger, the runs kept, the spans). A change that records an event records it through
   `EventRecorder` inside the change's own transaction (`PostgresRegistry::request()`).
 - Runs: the runs where a step threw are kept in `var/traces/` (`Traces`: no values, 200 a
-  pipeline), the volume `search-traces` in personal-hub's `compose.yaml` (README "Failed runs");
+  pipeline), the volume `search-traces` in personal-hub's `services/search.yaml` (README "Failed runs");
   every run and stage is a span (`Spans`, the container's `Observer`), nested in the request's or
   the event's span; the kernel's log line for a step that threw carries `runId` beside `traceId`.
   Use cases run from resolvers, the event handler and the worker's scheduled jobs through
   `Pipelines::run()`, so they are kept, logged and traced as requests are. The tests keep no runs
   (`TestContainer`: `Traces => null`).
-- The labels on the service in personal-hub's `compose.yaml` describe it to the platform
-  (`contract/labels.md`): keep `personal-hub.events.publishes` / `.consumes` in step with what the
+- The labels in personal-hub's `services/search.yaml` describe the service to the platform
+  (its `contract/labels.md`): keep `personal-hub.events.publishes` / `.consumes` in step with what the
   code records and with `Subscriptions`; a volume a container writes to, besides `search-cache`,
   is listed in `personal-hub.writable-volumes` (the traces' volume is).
 
@@ -97,8 +106,8 @@ Read the service's shape and its runs as text before opening files (`vendor/bin/
   `src/Presentation/Events/HandleEvent.php`, the scheduled jobs' in
   `src/Presentation/Cli/Worker/Work.php`. `map` builds every endpoint and command, so it needs the
   service's settings, database and broker: it runs in the platform's container (in personal-hub,
-  `docker compose exec search vendor/bin/turnout map`; `make dev` first for this checkout's
-  build), not on the host or in `make test`'s container.
+  `docker compose exec search vendor/bin/turnout map`; there `make dev service=search`
+  first for this checkout's build), not on the host or in `make test`'s container.
 - `vendor/bin/turnout runs`: the runs kept in `var/traces/`, newest first, one line each: when,
   the label, the outcome (a value, which error, or broken) and the stage that broke. `--failed`
   shows the failed runs only.
