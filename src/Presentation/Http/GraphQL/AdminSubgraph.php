@@ -6,6 +6,7 @@ namespace App\Presentation\Http\GraphQL;
 
 use App\Application\RequestReindex\Data\ReindexRequest;
 use App\Application\RequestReindex\RequestReindex;
+use App\Application\Search\ReadModel\FoundBy;
 use App\Application\Search\ReadModel\Hit;
 use App\Application\Search\ReadModel\Order;
 use App\Application\Search\ReadModel\SearchQuery;
@@ -80,6 +81,7 @@ final class AdminSubgraph
                 'endCursor' => $page->hits === [] ? null : base64_encode((string) ($offset + count($page->hits))),
             ],
             'totalCount' => $page->totalCount,
+            'meaningSkipped' => $page->meaningSkipped,
         ];
     }
 
@@ -140,6 +142,11 @@ final class AdminSubgraph
             'snippet' => array_map(self::part(...), $hit->snippet),
             'link' => $hit->link,
             'date' => $hit->date === null ? null : self::time($hit->date),
+            'foundBy' => array_map(static fn (FoundBy $by): string => match ($by) {
+                FoundBy::Words => 'WORDS',
+                FoundBy::Meaning => 'MEANING',
+            }, $hit->foundBy),
+            'memoryLink' => $hit->memoryLink,
         ];
     }
 

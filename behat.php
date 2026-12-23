@@ -6,6 +6,8 @@ use App\Tests\Application\ApplyDeletionContext;
 use App\Tests\Application\ApplyUpdateContext;
 use App\Tests\Application\CompleteReindexContext;
 use App\Tests\Application\DocumentsContext;
+use App\Tests\Application\GiveMeaningContext;
+use App\Tests\Application\MeaningContext;
 use App\Tests\Application\PurgeTombstonesContext;
 use App\Tests\Application\ReindexWhenEmptyContext;
 use App\Tests\Application\RequestReindexContext;
@@ -27,12 +29,14 @@ return new Config()->withProfile(
             'autowire' => true,
         ])->withContexts(
             DocumentsContext::class,
+            MeaningContext::class,
             ApplyUpdateContext::class,
             ApplyDeletionContext::class,
             CompleteReindexContext::class,
             RequestReindexContext::class,
             ReindexWhenEmptyContext::class,
             PurgeTombstonesContext::class,
+            GiveMeaningContext::class,
             SearchContext::class,
         ),
     ),

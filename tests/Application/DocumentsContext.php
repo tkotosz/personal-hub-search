@@ -63,12 +63,33 @@ final class DocumentsContext implements Context
     )]
     public function sent(string $service, string $type, string $id, string $title, string $time): void
     {
-        $this->clock->now = self::at($time);
-        $applied = $this->pipelines->run(
-            ApplyUpdate::class,
-            new DocumentUpdated($service, self::document($type, $id, $title), self::at($time), self::at($time)),
-        );
-        Assert::isInstanceOf($applied, Applied::class);
+        $this->applied($service, self::document($type, $id, $title), $time);
+    }
+
+    #[Given(
+        '/^(?P<service>[a-z-]+) sent the described (?P<type>[a-z]+) "(?P<id>[^"]+)" '
+        . 'titled "(?P<title>[^"]+)" at (?P<time>\d\d:\d\d)$/',
+    )]
+    public function sentDescribed(string $service, string $type, string $id, string $title, string $time): void
+    {
+        $this->applied($service, ['described' => true] + self::document($type, $id, $title), $time);
+    }
+
+    #[Given(
+        '/^(?P<service>[a-z-]+) sent the (?P<type>[a-z]+) "(?P<id>[^"]+)" titled "(?P<title>[^"]+)" '
+        . 'about "(?P<record>[^"]+)" of (?P<owner>[a-z-]+) at (?P<time>\d\d:\d\d)$/',
+    )]
+    public function sentAbout(
+        string $service,
+        string $type,
+        string $id,
+        string $title,
+        string $record,
+        string $owner,
+        string $time,
+    ): void {
+        $about = ['service' => $owner, 'id' => $record];
+        $this->applied($service, ['about' => $about] + self::document($type, $id, $title), $time);
     }
 
     #[Given('/^(?P<service>[a-z-]+) deleted the (?P<type>[a-z]+) "(?P<id>[^"]+)" at (?P<time>\d\d:\d\d)$/')]
@@ -146,6 +167,17 @@ final class DocumentsContext implements Context
     {
         Assert::isInstanceOf($this->lastResult->value, Applied::class);
         Assert::false($this->lastResult->value->applied);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function applied(string $service, array $data, string $time): void
+    {
+        $this->clock->now = self::at($time);
+        $applied = $this->pipelines->run(
+            ApplyUpdate::class,
+            new DocumentUpdated($service, $data, self::at($time), self::at($time)),
+        );
+        Assert::isInstanceOf($applied, Applied::class);
     }
 
     private function deletedOn(string $service, string $type, string $id, DateTimeImmutable $time): void

@@ -125,6 +125,11 @@ Read the service's shape and its runs as text before opening files (`vendor/bin/
 Each with what to do instead. Add one when you find it; one fixed in Turnout or the SDK leaves the
 list.
 
+- Meilisearch refuses vectors for an index that has documents without them: an embedder is added only
+  to an empty index. Changing the embedder's settings (another size of vector) takes a new index name
+  (`MeilisearchIndex::INDEX`); the worker finds it empty and asks every service to send its documents.
+- Meilisearch refuses a document that says nothing of its vectors: one without them says
+  `_vectors: {meaning: null}`. A partial update makes a document of a key it does not have.
 - List cursors: the SDK's `Connection::encodeCursor()` / `decodeCursor()` hold an id (a UUID). A
   list paged by offset writes and reads its own cursor (the offset, base64; bills' and matters'
   `Arguments::cursor()` / `paging()`): `decodeCursor()` refuses an offset, and every `after` would

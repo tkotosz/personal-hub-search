@@ -48,10 +48,15 @@ final readonly class MetricsEndpoint
             '# HELP search_tombstones_total Deleted documents remembered (30 days).',
             '# TYPE search_tombstones_total gauge',
             'search_tombstones_total ' . $this->count('documents WHERE deleted'),
+            '# HELP search_meanings_waiting Documents not yet found by meaning (their vectors are not made).',
+            '# TYPE search_meanings_waiting gauge',
+            'search_meanings_waiting ' . $this->count('meanings WHERE vectors IS NULL'),
         ]) . "\n";
     }
 
-    /** @param 'outbox'|'documents WHERE NOT deleted'|'documents WHERE deleted' $table */
+    /**
+     * @param 'outbox'|'documents WHERE NOT deleted'|'documents WHERE deleted'|'meanings WHERE vectors IS NULL' $table
+     */
     private function count(string $table): int
     {
         $count = $this->pdo->query("SELECT COUNT(*) FROM $table");

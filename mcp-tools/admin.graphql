@@ -2,7 +2,7 @@
 # tool; inputs come from the variables, descriptions from the directive and the schema.
 
 query SearchFind($query: String!, $services: [String!], $types: [String!], $first: Int = 20, $after: String)
-@mcpTool(name: "search_find", description: "Finds the owner's things across every service (activities, videos, files, ...) by words; typos and word beginnings match. Returns titles, snippets (parts with match=true are the matching words) and admin links: show them to the owner as {ADMIN_URL}<link>. Filter with `services` (e.g. activities) or `types` (e.g. activity); page with `after` = the previous page's endCursor.") {
+@mcpTool(name: "search_find", description: "Finds the owner's things across every service (activities, videos, files, ...) by words (typos and word beginnings match) and by meaning, so a question finds them too. foundBy only MEANING: maybe not what was asked. Returns titles, snippets (parts with match=true are the matching words) and admin links: show them to the owner as {ADMIN_URL}<link>. Filter with `services` (e.g. activities) or `types` (e.g. activity); page with `after` = the previous page's endCursor.") {
   search(query: $query, services: $services, types: $types, first: $first, after: $after) {
     nodes {
       service
@@ -12,8 +12,11 @@ query SearchFind($query: String!, $services: [String!], $types: [String!], $firs
       snippet { text match }
       link
       date
+      foundBy
+      memoryLink
     }
     pageInfo { hasNextPage endCursor }
     totalCount
+    meaningSkipped
   }
 }

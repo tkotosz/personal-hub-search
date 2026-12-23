@@ -7,6 +7,7 @@ namespace App\Application\CompleteReindex\Component;
 use App\Application\CompleteReindex\Data\ReindexAnswered;
 use App\Application\CompleteReindex\Data\ReindexCompleted;
 use App\Domain\Index;
+use App\Domain\Meaning\Meanings;
 use App\Domain\Registry;
 use App\Domain\Reindexes;
 
@@ -17,8 +18,12 @@ use App\Domain\Reindexes;
  */
 final readonly class RemoveStale
 {
-    public function __construct(private Reindexes $reindexes, private Registry $registry, private Index $index)
-    {
+    public function __construct(
+        private Reindexes $reindexes,
+        private Registry $registry,
+        private Index $index,
+        private Meanings $meanings,
+    ) {
     }
 
     public function __invoke(ReindexCompleted $completed): ReindexAnswered
@@ -40,6 +45,7 @@ final readonly class RemoveStale
         if ($stale !== []) {
             $this->index->remove($stale);
             foreach ($stale as $key) {
+                $this->meanings->replace($key, []);
                 $this->registry->recordDeleted($key, $reindex->requestedAt, $completed->receivedAt);
             }
         }
