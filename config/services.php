@@ -5,11 +5,15 @@ declare(strict_types=1);
 use App\Application\Search\ReadModel\Finder;
 use App\Application\ShowStatus\ReadModel\StatusView;
 use App\Domain\Index;
+use App\Domain\Meaning\Embedder;
+use App\Domain\Meaning\Meanings;
 use App\Domain\Registry;
 use App\Domain\Reindexes;
+use App\Infrastructure\Embedder\HttpEmbedder;
 use App\Infrastructure\Events\CorrelationIdExtension;
 use App\Infrastructure\Meilisearch\MeilisearchIndex;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresMeanings;
 use App\Infrastructure\Postgres\PostgresRegistry;
 use App\Presentation\Cli\Cli;
 use App\Presentation\Http\Api;
@@ -73,9 +77,20 @@ return [
         HttpClient::create(),
         $c->get(Environment::class)->variable('SEARCH_ENGINE_URL') ?? 'http://search-engine:7700',
         $required($c, 'SEARCH_ENGINE_KEY'),
+        768, // the numbers in a vector of the embedder's model (multilingual-e5-base)
     ),
     Index::class => MeilisearchIndex::class,
     Finder::class => MeilisearchIndex::class,
+    // the texts compared by meaning and their vectors, in PostgreSQL; the vectors from the platform's
+    // embedder (EMBEDDER_URL): a question may take a second (a search goes on by words without
+    // it), a document's passages, from the worker, half a minute
+    Meanings::class => PostgresMeanings::class,
+    Embedder::class => static fn (Container $c): Embedder => new HttpEmbedder(
+        HttpClient::create(),
+        $c->get(Environment::class)->variable('EMBEDDER_URL'),
+        questionSeconds: 1.0,
+        passageSeconds: 30.0,
+    ),
 
     // events: recorded in the outbox table in the change's transaction, with the trace and the
     // request's correlation id; handled once per event (Deduplication)

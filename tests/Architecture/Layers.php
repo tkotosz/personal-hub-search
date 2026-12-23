@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use BackedEnum;
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
@@ -44,6 +45,8 @@ final class Layers
                 Selector::classname(Exception::class),
                 // a value that can't be made (InvalidDocument) is a domain error, as the pipeline knows them
                 Selector::classname(DomainError::class),
+                // what every enum with values is (TextRole)
+                Selector::classname(BackedEnum::class),
             )
             ->because('the domain is what the other layers build on');
     }

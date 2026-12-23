@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain;
 
+use App\Domain\Meaning\Meaning;
 use RuntimeException;
 
 /**
@@ -20,11 +21,19 @@ interface Index
     public function prepare(): void;
 
     /**
-     * Puts the document in, in place of an earlier one with its key.
+     * Puts the document in, in place of an earlier one with its key. Without a meaning it is
+     * found by its words only.
      *
      * @throws RuntimeException the engine is down
      */
-    public function put(SearchDocument $document): void;
+    public function put(SearchDocument $document, ?Meaning $meaning): void;
+
+    /**
+     * Gives a document that is in the index its meaning; one that is not in it is ignored.
+     *
+     * @throws RuntimeException the engine is down
+     */
+    public function giveMeaning(DocumentKey $key, Meaning $meaning): void;
 
     /**
      * Takes the documents with these keys out; keys not in it are ignored.

@@ -6,6 +6,7 @@ namespace App\Tests\Ports\Http;
 
 use App\Application\RequestReindex\Data\ReindexRequest;
 use App\Application\RequestReindex\RequestReindex;
+use App\Application\Search\ReadModel\FoundBy;
 use App\Application\Search\ReadModel\Hit;
 use App\Application\Search\ReadModel\HitPage;
 use App\Application\Search\ReadModel\Order;
@@ -50,12 +51,16 @@ final class AdminGraphQLEndpointTest extends TestCase
             [],
             '/activities/a1',
             new DateTimeImmutable('2026-12-14T10:00:00Z'),
-        )], true, 41));
+            [FoundBy::Words, FoundBy::Meaning],
+            null,
+            '/brain/memories/owner/n1',
+        )], true, 41, true));
 
         $answer = self::send(self::query(
             '{ search(query: "tihany", services: ["activities"], order: DATE, first: 99, after: "MjA=") '
-            . '{ nodes { service type documentId title titleParts { text match } snippet { text } link date } '
-            . 'pageInfo { hasNextPage endCursor } totalCount } }',
+            . '{ nodes { service type documentId title titleParts { text match } snippet { text } '
+            . 'link date foundBy memoryLink } '
+            . 'pageInfo { hasNextPage endCursor } totalCount meaningSkipped } }',
         ), [Search::class => $search]);
 
         self::assertEquals(new SearchQuery('tihany', ['activities'], null, Order::Date, 50, 20), $search->received());
@@ -69,9 +74,12 @@ final class AdminGraphQLEndpointTest extends TestCase
                 'snippet' => [],
                 'link' => '/activities/a1',
                 'date' => '2026-12-14T10:00:00.000Z',
+                'foundBy' => ['WORDS', 'MEANING'],
+                'memoryLink' => '/brain/memories/owner/n1',
             ]],
             'pageInfo' => ['hasNextPage' => true, 'endCursor' => 'MjE='],
             'totalCount' => 41,
+            'meaningSkipped' => true,
         ]]], Responses::json($answer));
     }
 

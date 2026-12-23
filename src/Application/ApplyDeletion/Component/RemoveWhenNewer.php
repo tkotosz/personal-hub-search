@@ -7,6 +7,7 @@ namespace App\Application\ApplyDeletion\Component;
 use App\Application\ApplyDeletion\Data\Deletion;
 use App\Application\ApplyUpdate\Data\Applied;
 use App\Domain\Index;
+use App\Domain\Meaning\Meanings;
 use App\Domain\Registry;
 
 /**
@@ -16,7 +17,7 @@ use App\Domain\Registry;
  */
 final readonly class RemoveWhenNewer
 {
-    public function __construct(private Index $index, private Registry $registry)
+    public function __construct(private Index $index, private Registry $registry, private Meanings $meanings)
     {
     }
 
@@ -26,6 +27,7 @@ final readonly class RemoveWhenNewer
         if ($stored !== null && !$stored->isOlderThan($deletion->eventTime)) {
             return new Applied($deletion->key, false);
         }
+        $this->meanings->replace($deletion->key, []);
         $this->index->remove([$deletion->key]);
         $this->registry->recordDeleted($deletion->key, $deletion->eventTime, $deletion->receivedAt);
 

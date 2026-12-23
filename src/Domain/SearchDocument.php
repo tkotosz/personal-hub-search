@@ -12,7 +12,8 @@ use Tkotosz\NoThrow\NoThrow;
 /**
  * A search document as an event's `data` carries it (contract/search.md): what the search box
  * finds and shows. Text too long is cut, as the contract says; a document missing what it must
- * have is refused.
+ * have is refused. `described`: its text says in words what the thing is, so it is also found by
+ * meaning. `about`: it stands for another service's record (a memory of an activity).
  */
 final readonly class SearchDocument
 {
@@ -32,6 +33,8 @@ final readonly class SearchDocument
         public ?DateTimeImmutable $date,
         public ?string $language,
         public array $keywords,
+        public bool $described,
+        public ?RecordRef $about,
     ) {
     }
 
@@ -86,6 +89,15 @@ final readonly class SearchDocument
             }
         }
 
+        $described = $data['described'] ?? false;
+        if (!is_bool($described)) {
+            return new InvalidDocument('described is not true or false');
+        }
+        $about = isset($data['about']) ? RecordRef::from($data['about']) : null;
+        if ($about instanceof InvalidDocument) {
+            return $about;
+        }
+
         return new self(
             $key,
             self::cut($title, self::TITLE_MAX),
@@ -94,6 +106,8 @@ final readonly class SearchDocument
             $date,
             $language,
             $words,
+            $described,
+            $about,
         );
     }
 

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Presentation\Cli\Worker;
 
 use AMQPChannel;
+use App\Application\GiveMeaning\Data\MeaningGiven;
+use App\Application\GiveMeaning\Data\MeaningTurn;
+use App\Application\GiveMeaning\GiveMeaning;
 use App\Application\PurgeTombstones\Data\Purged;
 use App\Application\PurgeTombstones\Data\PurgeRequest;
 use App\Application\PurgeTombstones\PurgeTombstones;
@@ -25,6 +28,7 @@ use Tkotosz\CloudEventsOutbox\Pdo\OutboxRelay;
 use Turnout\Console\Outcome;
 use Turnout\Console\Tone;
 use Turnout\Pipeline\Ask;
+use Turnout\Pipeline\BrokenPipe;
 use Turnout\Pipeline\Effects;
 use Turnout\Pipeline\Stop;
 use Turnout\Pipelines;
@@ -35,10 +39,15 @@ use Turnout\Pipelines;
  * again (a broker restarting, a database busy). After each round it reports, so a stop (Ctrl+C,
  * SIGTERM from `docker stop`) ends it between rounds. Its scheduled jobs: on start (and until it
  * worked), every service asked to send its documents when the index is empty; once a day, old
- * tombstones forgotten.
+ * tombstones forgotten. In each round, after the events, a few of the documents waiting for it are
+ * given their meaning (the embedder not answering is no failed round: it is tried again a minute
+ * later); once a day also when none waits, so a new model is noticed.
  */
 final readonly class Work
 {
+    /** seconds until the embedder is asked again after it did not answer */
+    private const int EMBEDDER_RETRY = 60;
+
     public function __construct(
         private PDO $pdo,
         private AMQPChannel $channel,
@@ -55,8 +64,10 @@ final readonly class Work
         $relay = new OutboxRelay($this->pdo, new AmqpPublisher($this->channel));
         $consumer = new AmqpConsumer($this->channel, Subscriptions::QUEUE, Subscriptions::PATTERNS);
         $failed = new FailedRounds();
+        $embedding = new EmbeddingTurns(self::EMBEDDER_RETRY);
         $checked = false;
         $purgedOn = null;
+        $modelCheckedOn = null;
         for ($round = 1;; ++$round) {
             $checked = $checked || $this->onRootContext($this->checkEmpty(...));
             $today = gmdate('Y-m-d');
@@ -76,12 +87,15 @@ final readonly class Work
             }
             if ($result !== null) {
                 $failed->none();
+                if ($this->onRootContext(fn (): bool => $this->giveMeaning($embedding, $modelCheckedOn !== $today))) {
+                    $modelCheckedOn = $today;
+                }
             }
             [$sent, $handled] = $result ?? [0, 0];
             if ($input->once || (yield from Ask::for(new Round($round, $sent, $handled))) instanceof Stop) {
                 return Outcome::text()->with(Tone::Note, "Stopped after $round rounds");
             }
-            if ($sent === 0 && $handled === 0) {
+            if ($sent === 0 && $handled === 0 && !$embedding->more()) {
                 sleep($input->pause);
             }
         }
@@ -143,6 +157,39 @@ final readonly class Work
         $this->logger->info('Tombstones purged', ['count' => $purged->count]);
 
         return true;
+    }
+
+    /**
+     * A few of the waiting documents given their meaning, when it is its turn: whether the embedder
+     * answered. A failure of the index or the store is logged, and tried again as the embedder is.
+     */
+    private function giveMeaning(EmbeddingTurns $embedding, bool $checkModel): bool
+    {
+        if (!$embedding->itsTurn()) {
+            return false;
+        }
+        $given = $this->pipelines->run(GiveMeaning::class, new MeaningTurn($checkModel));
+        if ($given instanceof MeaningGiven) {
+            $embedding->done($given->more);
+            if ($given->documents > 0) {
+                $this->logger->info('Documents given their meaning', ['count' => $given->documents]);
+            }
+
+            return true;
+        }
+        $first = $embedding->notAnswering();
+        if ($given instanceof BrokenPipe) {
+            $this->logger->error(
+                'Documents could not be given their meaning: {message}',
+                ['message' => $given->exception->getMessage()],
+            );
+        } elseif ($first) {
+            $this->logger->notice('The embedder did not answer: documents wait, found by their words meanwhile', [
+                'reason' => $given->reason,
+            ]);
+        }
+
+        return false;
     }
 
     /** @return array{int, int}|null how many events it sent, and handled; null when the round failed */

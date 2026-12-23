@@ -26,6 +26,15 @@ type SearchHitConnection {
   pageInfo: PageInfo!
   "May be an estimate past 1000."
   totalCount: Int!
+  "True: the meaning of the query could not be looked for just now, only its words."
+  meaningSkipped: Boolean!
+}
+
+enum SearchFoundBy {
+  "The words of the query are in it."
+  WORDS
+  "It is among the nearest in meaning, which may still be far."
+  MEANING
 }
 
 "A thing found: (service, type, documentId) names it, link opens it in the admin app."
@@ -36,10 +45,16 @@ type SearchHit {
   title: String!
   "The title in parts, the matching ones marked."
   titleParts: [TextPart!]!
-  "A short piece of the text around the matches, in parts; empty when only the title matched."
+  """
+  A short piece of the text around the matches, in parts; empty when only the title matched, the
+  beginning of the text when only the meaning did.
+  """
   snippet: [TextPart!]!
   link: String!
   date: DateTime
+  foundBy: [SearchFoundBy!]!
+  "The memory about this thing, when the search found that too: it has no hit of its own then."
+  memoryLink: String
 }
 
 "A piece of text; match is true for the words that matched the query."
@@ -76,7 +91,11 @@ type ReindexSearchPayload {
 }
 
 type Query {
-  "Things matching the words, best first; typos and word beginnings match. Blank words find nothing."
+  """
+  The owner's things in every service, best first, by the words of the query (typos and word
+  beginnings match) and by its meaning, so a question or another language finds them too. By date,
+  only by words. Blank words find nothing.
+  """
   search(
     query: String!
     "Only these services' documents."

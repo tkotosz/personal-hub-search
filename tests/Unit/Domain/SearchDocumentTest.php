@@ -28,6 +28,9 @@ final class SearchDocumentTest extends TestCase
         yield 'a link 501 long' => [['link' => '/' . str_repeat('a', 500)] + $valid, 'link is not'];
         yield 'a date without a zone' => [['date' => '2026-12-14T10:00:00'] + $valid, 'date is not'];
         yield 'a language that is no tag' => [['language' => 'hungarian!'] + $valid, 'language is not'];
+        yield 'described that is no boolean' => [['described' => 'yes'] + $valid, 'described is not'];
+        yield 'about no service' => [['about' => ['id' => 'x']] + $valid, 'about names no service'];
+        yield 'about without an id' => [['about' => ['service' => 'files', 'id' => '']] + $valid, 'about has no id'];
         yield 'keywords that are no list' => [['keywords' => ['a' => 'x']] + $valid, 'keywords is not'];
     }
 
